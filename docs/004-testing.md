@@ -51,7 +51,8 @@ disables certificate verification; do not use it with a hosted engine.
 The default real-engine matrix validates private tunnel creation, direct HTTP
 serving, local HTTP forwarding, dialing by name and ID, both stream handshake
 modes, manual stream accept, async control-channel connection, concurrent
-private dials, and tunnel cleanup.
+private dials, and tunnel cleanup. With an Engine identity, it also compares a
+filtered tunnel watch with the list API through creation and removal.
 
 Published tunnel checks are enabled separately because they require an
 environment where the forwarding address can be reached from the test process:
