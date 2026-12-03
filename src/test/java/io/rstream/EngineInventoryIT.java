@@ -14,6 +14,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -263,7 +264,8 @@ final class EngineInventoryIT {
     Files.write(
         pem,
         List.of(
-            "-----BEGIN PRIVATE KEY-----", // gitleaks:allow -- PEM delimiter for an ephemeral test key
+            "-----BEGIN PRIVATE KEY-----", // gitleaks:allow -- PEM delimiter for an ephemeral test
+            // key
             Base64.getMimeEncoder().encodeToString(key.getEncoded()),
             "-----END PRIVATE KEY-----"));
     protectedServer.createContext(
