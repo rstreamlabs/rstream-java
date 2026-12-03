@@ -13,7 +13,6 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
-import java.util.function.Supplier;
 import javax.net.ssl.HttpsURLConnection;
 
 /**
@@ -31,10 +30,10 @@ public final class EngineInventory {
 
   EngineInventory(
       ResolvedClientOptions options,
-      Supplier<String> engine,
+      EngineApiEndpoint endpoint,
       ExecutorService executor,
       ScheduledExecutorService scheduler) {
-    this.endpoint = new EngineApiEndpoint(options, engine);
+    this.endpoint = endpoint;
     this.connectTimeout = options.connectTimeout();
     this.operationTimeout = options.operationTimeout();
     this.executor = executor;

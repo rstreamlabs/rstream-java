@@ -158,3 +158,24 @@ identity; do not copy a developer's personal CLI config.
 
 Transport selection is an environment/YAML setting in this Java API, not a
 `ClientOptions` builder method. `auto` selects the supported TLS runtime.
+
+## Backend credentials
+
+A trusted JVM service can sign a short-lived Engine token with its application
+identity. Scope the grant to the project ID and the fields the recipient needs.
+
+```java
+var grant = EngineTokenGrant.forProject(projectId).listTunnels("id", "name").build();
+var app = new ApplicationCredentials(clientId, privateKeyHex);
+var token = app.signToken(grant, Duration.ofMinutes(1));
+```
+
+A backend with a bearer authorized for delegation can use
+`RstreamApiClient.createToken(grant, lifetime)`. A certificate-only service can use
+its enrolled identity directly for inventory.
+
+`client.createTurnCredentials()` returns short-lived ICE credentials. It uses
+local relay data with an eligible PAT, the dedicated Engine API with mTLS, or
+managed issuance for a selected project. A backend can pass
+`TurnOptions.builder().application(app).relay(relay).serverPublicKeyHex(key).build()`
+to derive an application credential offline.
