@@ -106,7 +106,10 @@ final class ConfigResolver {
         tls,
         token,
         "tls",
-        options.zeroRtt());
+        options.zeroRtt(),
+        java.util.Objects.equals(projectEndpoint, config.projectEndpoint())
+            ? config.turnMetadata()
+            : Map.of());
   }
 
   static String defaultConfigPath() {
@@ -129,7 +132,8 @@ final class ConfigResolver {
           null,
           resolveMtls(env, null, null),
           null,
-          null);
+          null,
+          Map.of());
     }
     var path = normalizeOptional(firstDefined(options.configPath(), env.configPath()));
     var file = loadConfig(path == null ? defaultConfigPath() : path);
@@ -190,7 +194,8 @@ final class ConfigResolver {
         context == null ? null : context.region(),
         tls,
         token,
-        tunnelTransport);
+        tunnelTransport,
+        context == null ? Map.of() : context.turnMetadata());
   }
 
   private static ConfigFile loadConfig(String path) {
@@ -231,6 +236,9 @@ final class ConfigResolver {
   }
 
   private static ContextConfig contextConfig(Map<String, Object> value) {
+    var turn = new java.util.LinkedHashMap<String, Object>();
+    for (String key : java.util.List.of("turnDomain", "turnRealm", "turnPort", "turnsPort"))
+      if (value.get(key) != null) turn.put(key, value.get(key));
     return new ContextConfig(
         string(value.get("name")),
         normalizeApiUrl(string(value.get("apiUrl"))),
@@ -238,7 +246,8 @@ final class ConfigResolver {
         normalizeOptional(string(value.get("engine"))),
         normalizeOptional(string(value.get("projectEndpoint"))),
         normalizeOptional(string(value.get("region"))),
-        transportConfig(value.get("transport")));
+        transportConfig(value.get("transport")),
+        Map.copyOf(turn));
   }
 
   private static EnvironmentConfig environmentConfig(Map<String, Object> value) {
@@ -669,7 +678,8 @@ final class ConfigResolver {
       String engine,
       String projectEndpoint,
       String region,
-      TransportConfig transport) {}
+      TransportConfig transport,
+      Map<String, Object> turnMetadata) {}
 
   private record EnvironmentConfig(
       String apiUrl, AuthConfig auth, Map<String, String> headers, TransportConfig transport) {}
@@ -696,5 +706,6 @@ final class ConfigResolver {
       String region,
       TlsOptions tls,
       String token,
-      String tunnelTransport) {}
+      String tunnelTransport,
+      Map<String, Object> turnMetadata) {}
 }

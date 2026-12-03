@@ -17,4 +17,5 @@ record ResolvedClientOptions(
     TlsOptions tls,
     String token,
     String tunnelTransport,
-    boolean zeroRtt) {}
+    boolean zeroRtt,
+    Map<String, Object> turnMetadata) {}

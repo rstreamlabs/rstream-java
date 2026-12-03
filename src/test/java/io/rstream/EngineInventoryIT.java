@@ -251,6 +251,110 @@ final class EngineInventoryIT {
   }
 
   @Test
+  void bearerOnlyEngineAndManagedTransientFallback() throws Exception {
+    var count = new AtomicInteger();
+    server.createContext(
+        "/api/turn-server/credentials",
+        x -> {
+          var body = EngineJson.parse(x.getRequestBody().readAllBytes());
+          boolean valid =
+              "POST".equals(x.getRequestMethod())
+                  && "Bearer fixture".equals(x.getRequestHeaders().getFirst("Authorization"))
+                  && body.get("ttlSeconds").intValue() == 60;
+          count.incrementAndGet();
+          json(
+              x,
+              valid ? 200 : 400,
+              "{\"username\":\"issued\",\"credential\":\"proof\",\"urls\":[\"turn:localhost:3478\"],\"ttl\":60}");
+        });
+    var opts = TurnOptions.builder().lifetime(java.time.Duration.ofMinutes(1)).build();
+    try (var client = new RstreamClient(options().token("fixture").build())) {
+      assertThat(client.createTurnCredentials(opts).username()).isEqualTo("issued");
+    }
+    int port;
+    try (var temporary = new java.net.ServerSocket(0)) {
+      port = temporary.getLocalPort();
+    }
+
+    try (var client =
+        new RstreamClient(
+            options()
+                .token("fixture")
+                .projectEndpoint("localhost")
+                .apiUrl("https://127.0.0.1:" + port)
+                .build())) {
+      assertThat(client.createTurnCredentials(opts).lifetime())
+          .isEqualTo(java.time.Duration.ofSeconds(60));
+    }
+    assertThat(count.get()).isEqualTo(2);
+  }
+
+  @Test
+  @org.junit.jupiter.api.parallel.ResourceLock(
+      org.junit.jupiter.api.parallel.Resources.SYSTEM_PROPERTIES)
+  void managedIssuanceAndDelegationRespectAuthorityAndPolicy() throws Exception {
+    var status = new AtomicInteger(200);
+    var engineCalls = new AtomicInteger();
+    server.createContext(
+        "/api/projects/tunnels/resolve/localhost/turn-server/credentials",
+        x -> {
+          var ok =
+              "Bearer parent".equals(x.getRequestHeaders().getFirst("Authorization"))
+                  && "POST".equals(x.getRequestMethod());
+          json(
+              x,
+              ok ? status.get() : 400,
+              "{\"username\":\"issued\",\"credential\":\"proof\",\"urls\":[\"turn:localhost\"],\"ttl\":60}");
+        });
+    server.createContext(
+        "/api/tokens",
+        x -> {
+          var body = EngineJson.parse(x.getRequestBody().readAllBytes());
+          boolean valid =
+              "POST".equals(x.getRequestMethod())
+                  && "Bearer parent".equals(x.getRequestHeaders().getFirst("Authorization"))
+                  && "project-id".equals(body.at("/resources/tunnels/projects/0").textValue())
+                  && body.path("expires_in").intValue() == 30;
+          json(x, valid ? 201 : 400, "{\"token\":\"delegated\"}");
+        });
+    server.createContext(
+        "/api/turn-server/credentials",
+        x -> {
+          engineCalls.incrementAndGet();
+          json(x, 500, "{}");
+        });
+    String trust = "javax.net.ssl.trustStore", password = "javax.net.ssl.trustStorePassword";
+    var saved = System.getProperty(trust);
+    var savedPassword = System.getProperty(password);
+    try {
+      System.setProperty(trust, temp.resolve("server.p12").toString());
+      System.setProperty(password, "changeit");
+      var url = "https://localhost:" + server.getAddress().getPort();
+      var api = new RstreamApiClient(url, "parent");
+      assertThat(
+              api.createToken(
+                  EngineTokenGrant.forProject("project-id").listTunnels("id").build(),
+                  java.time.Duration.ofSeconds(30)))
+          .isEqualTo("delegated");
+      try (var client =
+          new RstreamClient(
+              options().apiUrl(url).projectEndpoint("localhost").token("parent").build())) {
+        assertThat(client.createTurnCredentials().username()).isEqualTo("issued");
+        status.set(403);
+        assertThatThrownBy(client::createTurnCredentials)
+            .isInstanceOf(RstreamException.class)
+            .hasMessageContaining("403");
+        assertThat(engineCalls.get()).isZero();
+      }
+    } finally {
+      if (saved != null) System.setProperty(trust, saved);
+      else System.clearProperty(trust);
+      if (savedPassword != null) System.setProperty(password, savedPassword);
+      else System.clearProperty(password);
+    }
+  }
+
+  @Test
   void certificateDiscoveryIsAnonymousAndCachesOnlyTheValidatedTarget() throws Exception {
     var protectedServer = server(true);
     var calls = new AtomicInteger();
@@ -268,6 +372,17 @@ final class EngineInventoryIT {
             // key
             Base64.getMimeEncoder().encodeToString(key.getEncoded()),
             "-----END PRIVATE KEY-----"));
+    protectedServer.createContext(
+        "/api/turn-server/credentials",
+        x -> {
+          boolean ok =
+              "POST".equals(x.getRequestMethod())
+                  && !x.getRequestHeaders().containsKey("Authorization");
+          json(
+              x,
+              ok ? 200 : 400,
+              "{\"username\":\"issued\",\"credential\":\"proof\",\"urls\":[\"turn:localhost:3478\"],\"ttl\":60}");
+        });
     protectedServer.createContext(
         "/api/clients",
         x -> json(x, x.getRequestHeaders().containsKey("Authorization") ? 400 : 200, "[]"));
@@ -298,6 +413,7 @@ final class EngineInventoryIT {
     try (var client = new RstreamClient(options().tls(tls).build())) {
       assertThat(client.inventory().listClients()).isEmpty();
       assertThat(client.inventory().listClients()).isEmpty();
+      assertThat(client.createTurnCredentials().username()).isEqualTo("issued");
       assertThat(calls.get()).isOne();
     } finally {
       protectedServer.stop(0);

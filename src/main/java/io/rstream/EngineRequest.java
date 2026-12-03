@@ -28,6 +28,10 @@ final class EngineRequest implements AutoCloseable {
     return value;
   }
 
+  synchronized boolean isClosed() {
+    return closed;
+  }
+
   @Override
   public void close() {
     Socket active;
