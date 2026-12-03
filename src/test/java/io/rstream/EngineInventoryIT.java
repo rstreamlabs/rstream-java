@@ -251,6 +251,34 @@ final class EngineInventoryIT {
   }
 
   @Test
+  void engineAddressAloneCannotIdentifyLocalTurnProject() throws Exception {
+    try (var input = getClass().getResourceAsStream("/local-turn-v1.json")) {
+      var vector = EngineJson.parse(input.readAllBytes());
+      var token = vector.path("pat").path("token").textValue();
+      var calls = new AtomicInteger();
+      server.createContext(
+          "/api/turn-server/credentials",
+          exchange -> {
+            calls.incrementAndGet();
+            json(
+                exchange,
+                ("Bearer " + token).equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                    ? 200
+                    : 403,
+                "{\"username\":\"issued\",\"credential\":\"proof\",\"urls\":[\"turn:localhost:3478\"],\"ttl\":60}");
+          });
+      var relay =
+          new TurnRelay(vector.path("domain").textValue(), vector.path("realm").textValue());
+      try (var client = new RstreamClient(options().token(token).build())) {
+        assertThat(
+                client.createTurnCredentials(TurnOptions.builder().relay(relay).build()).username())
+            .isEqualTo("issued");
+      }
+      assertThat(calls.get()).isEqualTo(1);
+    }
+  }
+
+  @Test
   void bearerOnlyEngineAndManagedTransientFallback() throws Exception {
     var count = new AtomicInteger();
     server.createContext(

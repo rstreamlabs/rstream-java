@@ -80,11 +80,11 @@ final class TurnService implements AutoCloseable {
     TurnRelay relay = opts.relay;
     if (relay == null && endpoint != null)
       relay = relay(project != null ? project : EngineJson.JSON.valueToTree(config.turnMetadata()));
-    var target = endpoint != null ? endpoint : host;
-    if (!certificate && relay != null && target != null) {
+    if (!certificate && relay != null && endpoint != null) {
       if (token != null) {
         var local =
-            LocalTurn.personal(token, target, relay, opts.lifetime, Instant.now().getEpochSecond());
+            LocalTurn.personal(
+                token, endpoint, relay, opts.lifetime, Instant.now().getEpochSecond());
         if (local != null) return local;
       }
       if (opts.application != null) {
@@ -102,7 +102,12 @@ final class TurnService implements AutoCloseable {
         }
         if (key != null)
           return LocalTurn.application(
-              opts.application, target, relay, opts.lifetime, key, Instant.now().getEpochSecond());
+              opts.application,
+              endpoint,
+              relay,
+              opts.lifetime,
+              key,
+              Instant.now().getEpochSecond());
       }
     }
     if (opts.application != null)
