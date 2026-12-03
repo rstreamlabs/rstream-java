@@ -29,9 +29,13 @@ final class TlsSupport {
   private TlsSupport() {}
 
   static SSLContext context(TlsOptions options) {
+    return context(options, true);
+  }
+
+  static SSLContext context(TlsOptions options, boolean clientIdentity) {
     try {
       var trustManagers = trustManagers(options);
-      var keyManagers = keyManagers(options);
+      var keyManagers = clientIdentity ? keyManagers(options) : new KeyManager[0];
       var context = SSLContext.getInstance("TLS");
       context.init(keyManagers, trustManagers, new SecureRandom());
       return context;
@@ -139,7 +143,7 @@ final class TlsSupport {
     };
   }
 
-  private static void setServerName(javax.net.ssl.SSLParameters parameters, String peerHost) {
+  static void setServerName(javax.net.ssl.SSLParameters parameters, String peerHost) {
     if (blank(peerHost)) return;
     try {
       parameters.setServerNames(List.of(new SNIHostName(peerHost)));

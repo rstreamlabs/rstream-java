@@ -32,6 +32,43 @@ import org.junit.jupiter.api.Test;
 
 final class RuntimeRealEngineIT {
   @Test
+  void inventoryFollowsOwnedTunnelFromCreationThroughRemoval() throws Exception {
+    assumeRealEngine();
+    assumeTrue(
+        !"1".equals(System.getenv("RSTREAM_JAVA_E2E_NO_TOKEN")),
+        "Engine inventory requires an Engine identity");
+    var name = "java-inventory-" + UUID.randomUUID();
+    var filter = TunnelFilter.builder().name(name).status(InventoryStatus.ONLINE).build();
+    var snapshots = new java.util.concurrent.LinkedBlockingQueue<InventorySnapshot>();
+    try (var client = client();
+        var control = client.connect();
+        var watch = client.inventory().watch(InventoryFilter.tunnels(filter), snapshots::add)) {
+      assertThat(client.inventory().listTunnels(filter)).isEmpty();
+      assertThat(nextInventory(snapshots, watch).tunnels()).isEmpty();
+      var tunnel =
+          control.createTunnel(CreateTunnelOptions.builder().publish(false).name(name).build());
+      assertThat(nextInventory(snapshots, watch).tunnels())
+          .extracting(ListedTunnel::id)
+          .containsExactly(tunnel.id());
+      assertThat(client.inventory().listTunnelsAsync(filter).get(5, TimeUnit.SECONDS))
+          .extracting(ListedTunnel::id)
+          .containsExactly(tunnel.id());
+      assertThat(client.inventory().listClients(ClientFilter.online())).isNotEmpty();
+      control.closeTunnel(tunnel.id());
+      assertThat(nextInventory(snapshots, watch).tunnels()).isEmpty();
+    }
+  }
+
+  private static InventorySnapshot nextInventory(
+      java.util.concurrent.BlockingQueue<InventorySnapshot> rows, InventoryWatch watch)
+      throws Exception {
+    var next = rows.poll(8, TimeUnit.SECONDS);
+    if (next == null && watch.done().isDone()) watch.done().get();
+    assertThat(next).as("Engine inventory snapshot").isNotNull();
+    return next;
+  }
+
+  @Test
   void privateTunnelCanBeDialedByNameAndIdWithHandshakeModes() throws Exception {
     assumeRealEngine();
     var name = "java-e2e-" + UUID.randomUUID().toString().substring(0, 8);
