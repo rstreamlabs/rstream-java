@@ -138,6 +138,44 @@ final class BackendCredentialsTest {
   }
 
   @Test
+  void bearerOverrideDoesNotInheritTheSavedTurnAuthority(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path directory) throws Exception {
+    var file = directory.resolve("config.yaml");
+    java.nio.file.Files.writeString(
+        file,
+        """
+        defaults:
+          context:
+            name: saved
+        contexts:
+          - name: saved
+            projectEndpoint: device
+            apiUrl: https://127.0.0.1:1
+        """);
+    var scheduler = java.util.concurrent.Executors.newSingleThreadScheduledExecutor();
+    try {
+      for (boolean fromEnv : new boolean[] {false, true}) {
+        var config =
+            ConfigResolver.resolve(
+                ClientOptions.builder()
+                    .configPath(file.toString())
+                    .token(fromEnv ? null : "device")
+                    .build(),
+                fromEnv ? Map.of("RSTREAM_AUTHENTICATION_TOKEN", "device") : Map.of());
+        assertThat(config.apiUrl()).isEqualTo("https://127.0.0.1:1");
+        assertThat(config.managedIdentity()).isFalse();
+        try (var service = new TurnService(config, scheduler, () -> fail("unexpected discovery"))) {
+          assertThatThrownBy(() -> service.create(TurnOptions.builder().build(), null))
+              .isInstanceOf(IllegalArgumentException.class)
+              .hasMessageContaining("Engine address");
+        }
+      }
+    } finally {
+      scheduler.shutdownNow();
+    }
+  }
+
+  @Test
   void localTurnNeverFetchesKeysOrIssuesRemotely() throws Exception {
     try (var input = getClass().getResourceAsStream("/local-turn-v1.json");
         var client =

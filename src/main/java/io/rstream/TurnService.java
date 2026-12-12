@@ -145,7 +145,6 @@ final class TurnService implements AutoCloseable {
     boolean managed =
         opts.mode == TurnOptions.Mode.CONTROL_PLANE
             || config.managedIdentity()
-            || engine == null
             || opts.application != null;
     if (managed && opts.mode != TurnOptions.Mode.ENGINE && !certificate && endpoint != null) {
       try {
@@ -165,8 +164,12 @@ final class TurnService implements AutoCloseable {
           throw unavailable;
       }
     }
-    if (engine == null)
+    if (engine == null) {
+      if (opts.mode == TurnOptions.Mode.AUTO && !certificate && endpoint != null && !managed)
+        throw new IllegalArgumentException(
+            "Set an Engine address or an API URL for a managed bearer.");
       throw new IllegalArgumentException("Configure the Engine address for this identity.");
+    }
     var address = "https://" + EngineAddress.parse(engine).authority();
     if (certificate) {
       var selected = certificateEndpoint.get();

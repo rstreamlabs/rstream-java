@@ -181,7 +181,9 @@ Otherwise it uses a managed context or a bearer configured with
 credentials. The client prefers local derivation with an eligible PAT and
 relay data. A service can also supply an application identity through
 `TurnOptions`. Managed projects can request issuance from the Control plane.
-Certificate-only devices use their Engine directly.
+When supplying a bearer directly, set the API URL to allow managed issuance.
+Otherwise the client uses the configured Engine. Certificate-only devices
+always use their Engine.
 
 To require offline derivation, pass `TurnOptions.builder().mode(TurnOptions.Mode.LOCAL).build()`.
 An application also needs the relay and its public key. The `ENGINE` and
