@@ -12,6 +12,18 @@ import javax.crypto.spec.SecretKeySpec;
 final class LocalTurn {
   private LocalTurn() {}
 
+  private static boolean hasAllocationHint(String header) {
+    if (header.length() > 4096) return false;
+    try {
+      var decoded = EngineJson.parse(Base64.getUrlDecoder().decode(header));
+      if (decoded == null) return false;
+      var hint = decoded.path("rstream_turn_relay_allocate");
+      return hint.isBoolean() && hint.booleanValue();
+    } catch (RuntimeException err) {
+      return false;
+    }
+  }
+
   static TurnCredentials personal(
       String token, String project, TurnRelay relay, Duration ttl, long now) {
     var parts = token.split("\\.", -1);
@@ -35,8 +47,7 @@ final class LocalTurn {
     if (ref == null) return null;
     var rights = claims.get("permissions");
     if (rights == null) {
-      var hint = claims.path("turn_relay_allocate");
-      if (!hint.isBoolean() || !hint.booleanValue()) return null;
+      if (!hasAllocationHint(parts[0])) return null;
     } else if (!rights.isNull()) {
       if (!rights.isArray()) return null;
       boolean allocate = false;
