@@ -20,7 +20,6 @@
 ### Documentation
 
 * build the first Java HTTP application on one page ([3094e47](https://github.com/rstreamlabs/rstream-java/commit/3094e47ad565b6dc5a8e3a4d33b9f883737c55e1))
-* build the first Java HTTP application on one page ([968d24d](https://github.com/rstreamlabs/rstream-java/commit/968d24de308614b87ca19f1d8805a5521d91feeb))
 
 ## [0.6.1](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.6.0...rstream-v0.6.1) (2026-11-22)
 
