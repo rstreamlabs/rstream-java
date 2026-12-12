@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.7.0](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.6.1...rstream-v0.7.0) (2026-12-12)
+
+
+### Features
+
+* issue scoped Engine tokens and obtain TURN credentials ([#36](https://github.com/rstreamlabs/rstream-java/issues/36)) ([d4e909a](https://github.com/rstreamlabs/rstream-java/commit/d4e909a070376241297779cb95abb654f501b90b))
+* watch typed Engine inventory through reconnects ([8e70083](https://github.com/rstreamlabs/rstream-java/commit/8e700839959ad2b64e0125c1d6875ab5ac884838))
+
+
+### Bug Fixes
+
+* derive TURN credentials for scoped personal tokens ([4d6a3b2](https://github.com/rstreamlabs/rstream-java/commit/4d6a3b2b1f1cefb1678199f4455e0024826a23dc))
+* keep TURN routing compatible with strict PAT readers ([675768c](https://github.com/rstreamlabs/rstream-java/commit/675768c0237629420e272ec2a43fedaac084d747))
+* keep unbound TURN bearers off saved management endpoints ([3d77b2e](https://github.com/rstreamlabs/rstream-java/commit/3d77b2e54931372cedda5c876ed0526d6b8d2f1b))
+* recognize relay allocation on scoped personal tokens ([4e49253](https://github.com/rstreamlabs/rstream-java/commit/4e4925363d522c38c984aaadea43fa0fac751e1a))
+
+
+### Documentation
+
+* build the first Java HTTP application on one page ([3094e47](https://github.com/rstreamlabs/rstream-java/commit/3094e47ad565b6dc5a8e3a4d33b9f883737c55e1))
+* build the first Java HTTP application on one page ([968d24d](https://github.com/rstreamlabs/rstream-java/commit/968d24de308614b87ca19f1d8805a5521d91feeb))
+
 ## [0.6.1](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.6.0...rstream-v0.6.1) (2026-11-22)
 
 
