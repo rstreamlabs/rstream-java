@@ -178,8 +178,10 @@ Otherwise it uses a managed context or a bearer configured with
 `ApplicationCredentials.signToken` or `RstreamApiClient.createToken`.
 
 `client.createTurnCredentials()` returns the ICE URLs and short-lived relay
-credentials. The client prefers local derivation with an eligible PAT and
-relay data. A service can also supply an application identity through
+credentials. With relay settings, the client can derive credentials locally
+from an expiring personal access token (PAT) that indicates
+`turn.relay.allocate`. Older tokens may lack this information and require
+an issuer. A service can also supply an application identity through
 `TurnOptions`. Managed projects can request issuance from the Control plane.
 When supplying a bearer directly, set the API URL to allow managed issuance.
 Otherwise the client uses the configured Engine. Certificate-only devices

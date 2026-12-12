@@ -14,6 +14,40 @@ import org.junit.jupiter.api.Test;
 
 final class BackendCredentialsTest {
   @Test
+  void usesTheAllocationHintOnlyWhenPermissionsAreAbsent() {
+    var relay = new TurnRelay("relay.example.test", "realm.example.test");
+    var ttl = Duration.ofMinutes(1);
+    var hint = "{\"rstream_turn_relay_allocate\":true}";
+    var token = personalToken(hint, "");
+    var derived = LocalTurn.personal(token, "project", relay, ttl, 1000);
+    assertThat(derived).isNotNull();
+    assertThat(derived.username()).isEqualTo("v1:1030:pat:project:token-1");
+    for (String invalid :
+        new String[] {
+          personalToken("{\"rstream_turn_relay_allocate\":false}", ""),
+          personalToken("{\"rstream_turn_relay_allocate\":\"true\"}", ""),
+          personalToken("{}", ",\"turn_relay_allocate\":true"),
+          personalToken(hint, ",\"permissions\":[]"),
+          personalToken("invalid", "")
+        }) {
+      assertThat(LocalTurn.personal(invalid, "project", relay, ttl, 1000)).isNull();
+    }
+  }
+
+  private static String personalToken(String header, String extraClaims) {
+    var payload =
+        """
+        {"type":"pat","token_endpoint":"token-1","exp":1030%s}
+        """
+            .formatted(extraClaims);
+    var encoder = Base64.getUrlEncoder().withoutPadding();
+    return encoder.encodeToString(header.getBytes(StandardCharsets.UTF_8))
+        + "."
+        + encoder.encodeToString(payload.getBytes(StandardCharsets.UTF_8))
+        + ".proof";
+  }
+
+  @Test
   void matchesPublicInteroperabilityVectorsForPatAndApp() throws Exception {
     try (var input = getClass().getResourceAsStream("/local-turn-v1.json")) {
       var v = EngineJson.parse(input.readAllBytes());

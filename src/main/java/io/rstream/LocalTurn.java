@@ -12,6 +12,18 @@ import javax.crypto.spec.SecretKeySpec;
 final class LocalTurn {
   private LocalTurn() {}
 
+  private static boolean hasAllocationHint(String header) {
+    if (header.length() > 4096) return false;
+    try {
+      var decoded = EngineJson.parse(Base64.getUrlDecoder().decode(header));
+      if (decoded == null) return false;
+      var hint = decoded.path("rstream_turn_relay_allocate");
+      return hint.isBoolean() && hint.booleanValue();
+    } catch (RuntimeException err) {
+      return false;
+    }
+  }
+
   static TurnCredentials personal(
       String token, String project, TurnRelay relay, Duration ttl, long now) {
     var parts = token.split("\\.", -1);
@@ -32,9 +44,12 @@ final class LocalTurn {
     if (ref != null && alias != null && !ref.equals(alias))
       throw new IllegalArgumentException("Conflicting PAT token endpoints.");
     if (ref == null) ref = alias;
+    if (ref == null) return null;
     var rights = claims.get("permissions");
-    if (ref == null || rights == null || (!rights.isNull() && !rights.isArray())) return null;
-    if (rights.isArray()) {
+    if (rights == null) {
+      if (!hasAllocationHint(parts[0])) return null;
+    } else if (!rights.isNull()) {
+      if (!rights.isArray()) return null;
       boolean allocate = false;
       for (var entry : rights) if ("turn.relay.allocate".equals(entry.textValue())) allocate = true;
       if (!allocate) return null;
