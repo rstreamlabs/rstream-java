@@ -14,6 +14,37 @@ import org.junit.jupiter.api.Test;
 
 final class BackendCredentialsTest {
   @Test
+  void usesTheAllocationHintOnlyWhenPermissionsAreAbsent() {
+    var relay = new TurnRelay("relay.example.test", "realm.example.test");
+    var ttl = Duration.ofMinutes(1);
+    var token = personalToken("\"turn_relay_allocate\":true");
+    var derived = LocalTurn.personal(token, "project", relay, ttl, 1000);
+    assertThat(derived).isNotNull();
+    assertThat(derived.username()).isEqualTo("v1:1030:pat:project:token-1");
+    for (String claims :
+        new String[] {
+          "\"turn_relay_allocate\":false",
+          "\"turn_relay_allocate\":\"true\"",
+          "\"turn_relay_allocate\":true,\"permissions\":[]"
+        }) {
+      assertThat(LocalTurn.personal(personalToken(claims), "project", relay, ttl, 1000)).isNull();
+    }
+  }
+
+  private static String personalToken(String claims) {
+    var payload =
+        """
+        {"type":"pat","token_endpoint":"token-1","exp":1030,%s}
+        """
+            .formatted(claims);
+    return "e30."
+        + Base64.getUrlEncoder()
+            .withoutPadding()
+            .encodeToString(payload.getBytes(StandardCharsets.UTF_8))
+        + ".proof";
+  }
+
+  @Test
   void matchesPublicInteroperabilityVectorsForPatAndApp() throws Exception {
     try (var input = getClass().getResourceAsStream("/local-turn-v1.json")) {
       var v = EngineJson.parse(input.readAllBytes());

@@ -32,9 +32,13 @@ final class LocalTurn {
     if (ref != null && alias != null && !ref.equals(alias))
       throw new IllegalArgumentException("Conflicting PAT token endpoints.");
     if (ref == null) ref = alias;
+    if (ref == null) return null;
     var rights = claims.get("permissions");
-    if (ref == null || rights == null || (!rights.isNull() && !rights.isArray())) return null;
-    if (rights.isArray()) {
+    if (rights == null) {
+      var hint = claims.path("turn_relay_allocate");
+      if (!hint.isBoolean() || !hint.booleanValue()) return null;
+    } else if (!rights.isNull()) {
+      if (!rights.isArray()) return null;
       boolean allocate = false;
       for (var entry : rights) if ("turn.relay.allocate".equals(entry.textValue())) allocate = true;
       if (!allocate) return null;
