@@ -15,18 +15,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 
-final class RstreamApiClient {
+/** Managed Control plane operations authenticated with a backend bearer. */
+public final class RstreamApiClient {
   private static final ObjectMapper JSON = new ObjectMapper();
   private final String apiUrl;
   private final Map<String, String> controlPlaneHeaders;
   private final String token;
   private final HttpClient client;
 
-  RstreamApiClient(String apiUrl, String token) {
+  public RstreamApiClient(String apiUrl, String token) {
     this(apiUrl, token, Map.of());
   }
 
-  RstreamApiClient(String apiUrl, String token, Map<String, String> controlPlaneHeaders) {
+  public RstreamApiClient(String apiUrl, String token, Map<String, String> controlPlaneHeaders) {
     this.apiUrl = apiUrl == null ? ConfigResolver.DEFAULT_API_URL : apiUrl.replaceAll("/+$", "");
     this.controlPlaneHeaders = ConfigResolver.normalizeControlPlaneHeaders(controlPlaneHeaders);
     this.token = token;
@@ -35,6 +36,31 @@ final class RstreamApiClient {
             .connectTimeout(Duration.ofSeconds(15))
             .followRedirects(HttpClient.Redirect.NEVER)
             .build();
+  }
+
+  /** Delegate a short-lived token using the permissions of this Control plane identity. */
+  public String createToken(EngineTokenGrant grant, Duration lifetime) {
+    if (token == null || token.isBlank())
+      throw new IllegalArgumentException("Delegation requires bearer credentials.");
+    var body = new java.util.LinkedHashMap<>(grant.claims());
+    body.put("expires_in", EngineTokenGrant.seconds(lifetime));
+    try (var request = new EngineRequest()) {
+      var value =
+          CredentialHttp.post(
+              request,
+              CredentialHttp.authority(apiUrl).resolve("/api/tokens"),
+              CredentialHttp.trust(),
+              null,
+              controlPlaneHeaders,
+              token,
+              body);
+      var child = value == null ? null : value.path("token").textValue();
+      if (child == null || child.isBlank())
+        throw new ProtocolException("Missing delegated token.", "ERR_RSTREAM_CREDENTIAL_RESPONSE");
+      return child;
+    } catch (IOException e) {
+      throw new RstreamException("Could not delegate token.", "ERR_RSTREAM_CREDENTIAL_IO", e);
+    }
   }
 
   String resolveEngine(String projectEndpoint) {
@@ -47,9 +73,13 @@ final class RstreamApiClient {
       throw new ConfigurationException(
           "Project endpoint is required.", "ERR_RSTREAM_PROJECT_ENDPOINT_REQUIRED");
     }
-    var encoded = URLEncoder.encode(endpoint, StandardCharsets.UTF_8).replace("+", "%20");
-    var project = requestJson("/api/projects/tunnels/resolve/" + encoded);
-    return engineFromProject(project, region);
+    return engineFromProject(project(endpoint), region);
+  }
+
+  JsonNode project(String endpoint) {
+    return requestJson(
+        "/api/projects/tunnels/resolve/"
+            + URLEncoder.encode(endpoint, StandardCharsets.UTF_8).replace("+", "%20"));
   }
 
   private JsonNode requestJson(String path) {
@@ -83,7 +113,7 @@ final class RstreamApiClient {
     }
   }
 
-  private static String engineFromProject(JsonNode project, String region) {
+  static String engineFromProject(JsonNode project, String region) {
     if (region != null) return regionalEngineFromProject(project, region);
     var endpoint = optionalString(project, "endpoint");
     var domain = optionalString(project, "domain");

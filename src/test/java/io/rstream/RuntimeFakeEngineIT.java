@@ -403,12 +403,20 @@ final class RuntimeFakeEngineIT {
       var control = client.connect();
       var tunnel = control.createTunnel();
       var accepts = IntStream.range(0, 8).mapToObj(ignored -> tunnel.acceptAsync()).toList();
-      Thread.sleep(50);
+      var all = CompletableFuture.allOf(accepts.toArray(CompletableFuture[]::new));
 
       control.close();
 
-      assertThat(accepts).allMatch(CompletableFuture::isDone);
-      assertThat(accepts).allMatch(CompletableFuture::isCompletedExceptionally);
+      // Closing the queue wakes the waiters. The executor completes each future independently.
+      assertThatThrownBy(() -> all.get(2, TimeUnit.SECONDS)).isInstanceOf(ExecutionException.class);
+      for (var accept : accepts) {
+        assertThat(accept.isCompletedExceptionally()).isTrue();
+        assertThatThrownBy(accept::join)
+            .cause()
+            .isInstanceOfSatisfying(
+                RstreamException.class,
+                error -> assertThat(error.code()).isEqualTo("ERR_RSTREAM_CONTROL_CLOSED"));
+      }
     }
   }
 

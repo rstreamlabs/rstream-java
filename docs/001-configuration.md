@@ -158,3 +158,33 @@ identity; do not copy a developer's personal CLI config.
 
 Transport selection is an environment/YAML setting in this Java API, not a
 `ClientOptions` builder method. `auto` selects the supported TLS runtime.
+
+## Backend credentials
+
+A trusted service can issue a short-lived Engine token for one project. The
+grant below lets the recipient list tunnel IDs and names. Use the project ID
+for the grant and keep the signing key on the server.
+
+```java
+var issuer = EngineTokenIssuer.fromEnv();
+var grant = EngineTokenGrant.forProject(projectId).listTunnels("id", "name").build();
+var token = issuer.createToken(grant, Duration.ofMinutes(1));
+```
+
+With `RSTREAM_CLIENT_ID` and `RSTREAM_CLIENT_SECRET`, the issuer signs locally.
+Otherwise it uses a managed context or a bearer configured with
+`RSTREAM_AUTHENTICATION_TOKEN` and `RSTREAM_API_URL`. Delegation requires
+`account.tokens.create`. To choose the authority explicitly, use
+`ApplicationCredentials.signToken` or `RstreamApiClient.createToken`.
+
+`client.createTurnCredentials()` returns the ICE URLs and short-lived relay
+credentials. The client prefers local derivation with an eligible PAT and
+relay data. A service can also supply an application identity through
+`TurnOptions`. Managed projects can request issuance from the Control plane.
+When supplying a bearer directly, set the API URL to allow managed issuance.
+Otherwise the client uses the configured Engine. Certificate-only devices
+always use their Engine.
+
+To require offline derivation, pass `TurnOptions.builder().mode(TurnOptions.Mode.LOCAL).build()`.
+An application also needs the relay and its public key. The `ENGINE` and
+`CONTROL_PLANE` modes contact only the selected authority.
