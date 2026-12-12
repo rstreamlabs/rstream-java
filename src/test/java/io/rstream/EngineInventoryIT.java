@@ -359,6 +359,20 @@ final class EngineInventoryIT {
       System.setProperty(password, "changeit");
       var url = "https://localhost:" + server.getAddress().getPort();
       var api = new RstreamApiClient(url, "parent");
+      var issuer =
+          ConfigResolver.tokenIssuer(
+              java.util.Map.of(
+                  "RSTREAM_API_URL",
+                  url,
+                  "RSTREAM_AUTHENTICATION_TOKEN",
+                  "parent",
+                  "RSTREAM_CONFIG",
+                  temp.resolve("empty.yaml").toString()));
+      assertThat(
+              issuer.createToken(
+                  EngineTokenGrant.forProject("project-id").listTunnels("id").build(),
+                  java.time.Duration.ofSeconds(30)))
+          .isEqualTo("delegated");
       assertThat(
               api.createToken(
                   EngineTokenGrant.forProject("project-id").listTunnels("id").build(),
@@ -368,11 +382,25 @@ final class EngineInventoryIT {
           new RstreamClient(
               options().apiUrl(url).projectEndpoint("localhost").token("parent").build())) {
         assertThat(client.createTurnCredentials().username()).isEqualTo("issued");
+        status.set(503);
+        assertThatThrownBy(
+                () ->
+                    client.createTurnCredentials(
+                        TurnOptions.builder().mode(TurnOptions.Mode.CONTROL_PLANE).build()))
+            .isInstanceOf(RstreamException.class);
+        assertThat(engineCalls.get()).isZero();
         status.set(403);
         assertThatThrownBy(client::createTurnCredentials)
             .isInstanceOf(RstreamException.class)
             .hasMessageContaining("403");
         assertThat(engineCalls.get()).isZero();
+        assertThatThrownBy(
+                () ->
+                    client.createTurnCredentials(
+                        TurnOptions.builder().mode(TurnOptions.Mode.ENGINE).build()))
+            .isInstanceOf(RstreamException.class)
+            .hasMessageContaining("500");
+        assertThat(engineCalls.get()).isOne();
       }
     } finally {
       if (saved != null) System.setProperty(trust, saved);

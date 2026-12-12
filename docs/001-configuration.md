@@ -161,21 +161,28 @@ Transport selection is an environment/YAML setting in this Java API, not a
 
 ## Backend credentials
 
-A trusted JVM service can sign a short-lived Engine token with its application
-identity. Scope the grant to the project ID and the fields the recipient needs.
+A trusted service can issue a short-lived Engine token for one project. The
+grant below lets the recipient list tunnel IDs and names. Use the project ID
+for the grant and keep the signing key on the server.
 
 ```java
+var issuer = EngineTokenIssuer.fromEnv();
 var grant = EngineTokenGrant.forProject(projectId).listTunnels("id", "name").build();
-var app = new ApplicationCredentials(clientId, privateKeyHex);
-var token = app.signToken(grant, Duration.ofMinutes(1));
+var token = issuer.createToken(grant, Duration.ofMinutes(1));
 ```
 
-A backend with a bearer authorized for delegation can use
-`RstreamApiClient.createToken(grant, lifetime)`. A certificate-only service can use
-its enrolled identity directly for inventory.
+With `RSTREAM_CLIENT_ID` and `RSTREAM_CLIENT_SECRET`, the issuer signs locally.
+Otherwise it uses a managed context or a bearer configured with
+`RSTREAM_AUTHENTICATION_TOKEN` and `RSTREAM_API_URL`. Delegation requires
+`account.tokens.create`. To choose the authority explicitly, use
+`ApplicationCredentials.signToken` or `RstreamApiClient.createToken`.
 
-`client.createTurnCredentials()` returns short-lived ICE credentials. It uses
-local relay data with an eligible PAT, the dedicated Engine API with mTLS, or
-managed issuance for a selected project. A backend can pass
-`TurnOptions.builder().application(app).relay(relay).serverPublicKeyHex(key).build()`
-to derive an application credential offline.
+`client.createTurnCredentials()` returns the ICE URLs and short-lived relay
+credentials. The client prefers local derivation with an eligible PAT and
+relay data. A service can also supply an application identity through
+`TurnOptions`. Managed projects can request issuance from the Control plane.
+Certificate-only devices use their Engine directly.
+
+To require offline derivation, pass `TurnOptions.builder().mode(TurnOptions.Mode.LOCAL).build()`.
+An application also needs the relay and its public key. The `ENGINE` and
+`CONTROL_PLANE` modes contact only the selected authority.

@@ -9,6 +9,7 @@ import java.security.spec.ECGenParameterSpec;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 final class BackendCredentialsTest {
@@ -51,7 +52,16 @@ final class BackendCredentialsTest {
         new ApplicationCredentials(
             "identity", HexFormat.of().formatHex(pair.getPrivate().getEncoded()));
     var grant = EngineTokenGrant.forProject("project-id").listTunnels("id", "name").build();
-    var parts = app.signToken(grant, Duration.ofMinutes(1)).split("\\.");
+    var env =
+        Map.of(
+            "RSTREAM_CLIENT_ID",
+            "identity",
+            "RSTREAM_CLIENT_SECRET",
+            HexFormat.of().formatHex(pair.getPrivate().getEncoded()),
+            "RSTREAM_API_URL",
+            "offline");
+    var issuer = ConfigResolver.tokenIssuer(env);
+    var parts = issuer.createToken(grant, Duration.ofMinutes(1)).split("\\.");
     var signature = Signature.getInstance("SHA512withECDSAinP1363Format");
     signature.initVerify(pair.getPublic());
     signature.update((parts[0] + "." + parts[1]).getBytes(StandardCharsets.US_ASCII));
@@ -68,5 +78,93 @@ final class BackendCredentialsTest {
         .isInstanceOf(IllegalArgumentException.class);
     assertThatThrownBy(() -> EngineTokenGrant.forProject("p").listClients("unknown"))
         .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
+  void rejectsAmbiguousOrUnboundEngineCredentials(
+      @org.junit.jupiter.api.io.TempDir java.nio.file.Path temp) {
+    assertThatThrownBy(() -> ConfigResolver.tokenIssuer(Map.of("RSTREAM_CLIENT_ID", "id")))
+        .isInstanceOf(ConfigurationException.class);
+    assertThatThrownBy(
+            () ->
+                ConfigResolver.tokenIssuer(
+                    Map.of(
+                        "RSTREAM_CLIENT_ID",
+                        "id",
+                        "RSTREAM_CLIENT_SECRET",
+                        "bad",
+                        "RSTREAM_AUTHENTICATION_TOKEN",
+                        "device")))
+        .isInstanceOf(ConfigurationException.class);
+    assertThatThrownBy(
+            () ->
+                ConfigResolver.tokenIssuer(
+                    Map.of(
+                        "RSTREAM_CONFIG",
+                        temp.resolve("missing.yaml").toString(),
+                        "RSTREAM_ENGINE",
+                        "edge.example:443",
+                        "RSTREAM_AUTHENTICATION_TOKEN",
+                        "device")))
+        .isInstanceOf(ConfigurationException.class)
+        .hasMessageContaining("RSTREAM_API_URL");
+  }
+
+  @Test
+  void requiresLinkedContextForDelegation(@org.junit.jupiter.api.io.TempDir java.nio.file.Path temp)
+      throws Exception {
+    var file = temp.resolve("config.yaml");
+    var env = Map.of("RSTREAM_CONFIG", file.toString());
+    var config =
+        """
+        defaults:
+          context:
+            name: device
+        contexts:
+          - name: device
+            engine: p.example.test:443
+            projectEndpoint: p
+            auth:
+              token:
+                storage:
+                  kind: inline
+                  value: device
+        """;
+    java.nio.file.Files.writeString(file, config);
+    assertThatThrownBy(() -> ConfigResolver.tokenIssuer(env))
+        .hasMessageContaining("RSTREAM_API_URL");
+    java.nio.file.Files.writeString(file, config + "    apiUrl: https://managed.example.test\n");
+    assertThat(ConfigResolver.tokenIssuer(env)).isNotNull();
+  }
+
+  @Test
+  void localTurnNeverFetchesKeysOrIssuesRemotely() throws Exception {
+    try (var input = getClass().getResourceAsStream("/local-turn-v1.json");
+        var client =
+            new RstreamClient(
+                ClientOptions.builder()
+                    .readConfigFile(false)
+                    .apiUrl("https://127.0.0.1:1")
+                    .projectEndpoint("project")
+                    .noToken(true)
+                    .build())) {
+      var vector = EngineJson.parse(input.readAllBytes());
+      var app = vector.get("app");
+      var options =
+          TurnOptions.builder()
+              .mode(TurnOptions.Mode.LOCAL)
+              .application(
+                  new ApplicationCredentials(
+                      app.get("clientId").textValue(), app.get("clientSecret").textValue()))
+              .relay(
+                  new TurnRelay(vector.get("domain").textValue(), vector.get("realm").textValue()));
+      assertThatThrownBy(() -> client.createTurnCredentials(options.build()))
+          .isInstanceOf(IllegalArgumentException.class)
+          .hasMessageContaining("Local TURN");
+      var result =
+          client.createTurnCredentials(
+              options.serverPublicKeyHex(app.get("serverPublicKeyHex").textValue()).build());
+      assertThat(result.username()).contains(":app:project:");
+    }
   }
 }

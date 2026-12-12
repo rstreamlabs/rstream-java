@@ -77,10 +77,30 @@ final class TurnService implements AutoCloseable {
       throw new IllegalArgumentException("Configure one identity for TURN credentials.");
     if (!certificate && token == null && opts.application == null)
       throw new IllegalArgumentException("TURN credentials require an authenticated identity.");
+    var mode = opts.mode;
+    if (mode == TurnOptions.Mode.CONTROL_PLANE && (certificate || endpoint == null))
+      throw new IllegalArgumentException(
+          "Control plane issuance requires a managed project and a bearer or application identity.");
+    if (mode == TurnOptions.Mode.ENGINE && engine == null)
+      throw new IllegalArgumentException("Engine issuance requires a configured Engine.");
+    if (mode == TurnOptions.Mode.AUTO || mode == TurnOptions.Mode.LOCAL) {
+      var local = derive(request, opts, project, endpoint, token);
+      if (local != null) return local;
+      if (mode == TurnOptions.Mode.LOCAL)
+        throw new IllegalArgumentException(
+            "Local TURN requires an eligible identity, project, relay and any application public key.");
+    }
+    return issue(request, opts, engine, endpoint, token);
+  }
+
+  private TurnCredentials derive(
+      EngineRequest request, TurnOptions opts, JsonNode project, String endpoint, String token)
+      throws IOException {
+    if (certificate || endpoint == null) return null;
     TurnRelay relay = opts.relay;
-    if (relay == null && endpoint != null)
+    if (relay == null)
       relay = relay(project != null ? project : EngineJson.JSON.valueToTree(config.turnMetadata()));
-    if (!certificate && relay != null && endpoint != null) {
+    if (relay != null) {
       if (token != null) {
         var local =
             LocalTurn.personal(
@@ -89,7 +109,7 @@ final class TurnService implements AutoCloseable {
       }
       if (opts.application != null) {
         var key = opts.publicKeyHex;
-        if (key == null) {
+        if (key == null && opts.mode == TurnOptions.Mode.AUTO) {
           try {
             key =
                 CredentialHttp.publicKey(
@@ -110,13 +130,24 @@ final class TurnService implements AutoCloseable {
               Instant.now().getEpochSecond());
       }
     }
+    return null;
+  }
+
+  private TurnCredentials issue(
+      EngineRequest request, TurnOptions opts, String engine, String endpoint, String token)
+      throws IOException {
     if (opts.application != null)
       token =
           opts.application.sign(
               Map.of("permissions", java.util.List.of("turn.credentials.create")),
               Duration.ofMinutes(1));
     Map<String, Object> body = Map.of("ttlSeconds", EngineTokenGrant.seconds(opts.lifetime));
-    if (!certificate && endpoint != null) {
+    boolean managed =
+        opts.mode == TurnOptions.Mode.CONTROL_PLANE
+            || config.managedIdentity()
+            || engine == null
+            || opts.application != null;
+    if (managed && opts.mode != TurnOptions.Mode.ENGINE && !certificate && endpoint != null) {
       try {
         return issued(
             CredentialHttp.post(
@@ -130,7 +161,8 @@ final class TurnService implements AutoCloseable {
                 token,
                 body));
       } catch (CredentialHttp.Unavailable unavailable) {
-        if (engine == null || request.isClosed()) throw unavailable;
+        if (opts.mode != TurnOptions.Mode.AUTO || engine == null || request.isClosed())
+          throw unavailable;
       }
     }
     if (engine == null)

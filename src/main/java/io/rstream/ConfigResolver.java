@@ -95,6 +95,7 @@ final class ConfigResolver {
     return new ResolvedClientOptions(
         firstDefined(options.apiUrl(), env.apiUrl(), config.apiUrl(), DEFAULT_API_URL),
         config.controlPlaneHeaders(),
+        config.managedIdentity(),
         engine,
         options.heartbeat(),
         options.heartbeatInterval(),
@@ -112,6 +113,32 @@ final class ConfigResolver {
             : Map.of());
   }
 
+  static EngineTokenIssuer tokenIssuer(Map<String, String> environment) {
+    var id = environment.get("RSTREAM_CLIENT_ID");
+    var secret = environment.get("RSTREAM_CLIENT_SECRET");
+    if (id != null || secret != null) {
+      if (id == null || id.isBlank() || secret == null || secret.isBlank())
+        throw new ConfigurationException(
+            "Set both RSTREAM_CLIENT_ID and RSTREAM_CLIENT_SECRET.", "ERR_RSTREAM_AUTH_REQUIRED");
+      if (normalizeOptional(environment.get("RSTREAM_AUTHENTICATION_TOKEN")) != null
+          || normalizeOptional(environment.get("RSTREAM_MTLS_CERT_FILE")) != null
+          || normalizeOptional(environment.get("RSTREAM_MTLS_KEY_FILE")) != null)
+        throw new ConfigurationException("Use one backend identity.", "ERR_RSTREAM_AUTH_CONFLICT");
+      return new ApplicationCredentials(id, secret)::signToken;
+    }
+    var config = resolve(ClientOptions.defaults(), environment);
+    if (config.token() == null || hasClientCertificate(config.tls()))
+      throw new ConfigurationException(
+          "Token issuance requires an application key or a managed bearer.",
+          "ERR_RSTREAM_AUTH_REQUIRED");
+    if (!config.managedIdentity())
+      throw new ConfigurationException(
+          "Set RSTREAM_API_URL for the bearer authorized to delegate.",
+          "ERR_RSTREAM_API_URL_REQUIRED");
+    return new RstreamApiClient(config.apiUrl(), config.token(), config.controlPlaneHeaders())
+        ::createToken;
+  }
+
   static String defaultConfigPath() {
     return Path.of(System.getProperty("user.home"), ".rstream", "config.yaml").toString();
   }
@@ -126,6 +153,7 @@ final class ConfigResolver {
       return new ResolvedConfig(
           firstDefined(options.apiUrl(), env.apiUrl(), DEFAULT_API_URL),
           mergeControlPlaneHeaders(env.controlPlaneHeaders(), options.controlPlaneHeaders()),
+          normalizeApiUrl(firstDefined(options.apiUrl(), env.apiUrl())) != null,
           null,
           null,
           null,
@@ -188,6 +216,8 @@ final class ConfigResolver {
             environment == null ? null : environment.headers(),
             env.controlPlaneHeaders(),
             options.controlPlaneHeaders()),
+        explicitApiUrl != null
+            || (contextApiUrl != null && env.token() == null && options.token() == null),
         context == null ? null : context.engine(),
         explicitEngine,
         context == null ? null : context.projectEndpoint(),
@@ -700,6 +730,7 @@ final class ConfigResolver {
   private record ResolvedConfig(
       String apiUrl,
       Map<String, String> controlPlaneHeaders,
+      boolean managedIdentity,
       String contextEngine,
       String engine,
       String projectEndpoint,
