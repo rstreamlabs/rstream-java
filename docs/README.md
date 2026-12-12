@@ -14,6 +14,7 @@ service connects and owns its resources.
 | --- | --- |
 | Set credentials, Engine and CA trust | [Configuration](001-configuration.md). |
 | Compose futures and stop a service | [Lifecycle and futures](tunnels/002-lifecycle.md). |
+| List clients or follow an online tunnel registry | [Engine inventory](002-tunnels.md#watch-the-engine-inventory). |
 | Verify lifecycle notifications | [Webhooks](003-webhooks.md). |
 
 [Contributing](../CONTRIBUTING.md) covers SDK build, changes and tests.

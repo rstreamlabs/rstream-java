@@ -43,6 +43,30 @@ when the application implements its own protocol.
 [Own Java connections and futures](tunnels/002-lifecycle.md) covers the
 difference between admission, payload I/O and service shutdown.
 
+## Watch the Engine inventory
+
+Use `client.inventory().listTunnels(TunnelFilter.online())` for a single read.
+The client also exposes `listClients` and their `Async` counterparts. The Engine
+applies your identity's filters and field projections.
+
+```java
+try (var watch = client.inventory().watch(
+    InventoryFilter.tunnels(TunnelFilter.online()), snapshot -> {
+      registry.replaceTunnels(snapshot.tunnels(), snapshot.stale());
+    })) {
+  watch.done().join();
+}
+```
+
+The listener receives complete lists in order on an SDK worker. It receives
+the last known rows marked stale on a disconnect and a new snapshot on
+reconnection. Use `InventoryFilter.clients(ClientFilter.online())` for clients,
+or `new InventoryFilter(ClientFilter.online(), TunnelFilter.online())` for both.
+`watchEvents` exposes individual inventory events for a single connection.
+Closing the subscription cancels its reads and reconnect delays.
+See the [runnable watch](../examples/api-watch-tunnels) and
+[list example](../examples/api-list-inventory).
+
 ## Creation and HTTP handler options
 
 `CreateTunnelOptions.builder()` preserves unset optional values for Engine policy.

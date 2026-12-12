@@ -25,6 +25,7 @@ public final class RstreamClient implements AutoCloseable {
   private final ScheduledExecutorService scheduler;
   private final Set<ControlChannel> controls = ConcurrentHashMap.newKeySet();
   private final Object lifecycleLock = new Object();
+  private EngineInventory inventory;
   private volatile ResolvedClientOptions resolved;
   private volatile boolean closed;
 
@@ -42,6 +43,18 @@ public final class RstreamClient implements AutoCloseable {
 
   public static RstreamClient fromEnv(ClientOptions options) {
     return new RstreamClient(options);
+  }
+
+  /** Access lists and live inventory using this client's Engine identity. */
+  public EngineInventory inventory() {
+    synchronized (lifecycleLock) {
+      ensureOpen();
+      if (inventory == null) {
+        var config = resolved();
+        inventory = new EngineInventory(config, () -> resolveEngine(config), executor, scheduler);
+      }
+      return inventory;
+    }
   }
 
   public ControlChannel connect() {
@@ -175,13 +188,16 @@ public final class RstreamClient implements AutoCloseable {
   @Override
   public void close() {
     Set<ControlChannel> openControls;
+    EngineInventory openInventory;
     synchronized (lifecycleLock) {
       if (closed) return;
       closed = true;
       openControls = Set.copyOf(controls);
+      openInventory = inventory;
     }
     RuntimeException failure = null;
     try {
+      if (openInventory != null) openInventory.close();
       for (var control : openControls) {
         try {
           control.close();
@@ -295,6 +311,13 @@ public final class RstreamClient implements AutoCloseable {
     if (resolvedOptions.projectEndpoint() == null) {
       throw new RstreamException(
           "Engine is required but not configured.", "ERR_RSTREAM_ENGINE_REQUIRED");
+    }
+    if (resolvedOptions.tls() != null
+        && resolvedOptions.tls().certFile() != null
+        && resolvedOptions.token() == null) {
+      throw new ConfigurationException(
+          "Configure the Engine address directly for this mTLS identity.",
+          "ERR_RSTREAM_ENGINE_REQUIRED");
     }
     return new RstreamApiClient(
             resolvedOptions.apiUrl(),

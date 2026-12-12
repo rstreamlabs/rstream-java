@@ -11,6 +11,8 @@ verify signed deliveries locally without an Engine.
 | [published-http-server](published-http-server) | Serve HTTP directly from accepted rstream streams. |
 | [forward-local-port](forward-local-port) | Publish an already running local TCP or HTTP service through forwarding. |
 | [private-dial](private-dial) | Send an HTTP request to a private tunnel by name or ID. |
+| [api-list-inventory](api-list-inventory) | List online clients and tunnels from the Engine. |
+| [api-watch-tunnels](api-watch-tunnels) | Follow the visible online tunnels through connection changes. |
 | [webhook-receiver](webhook-receiver) | Verify webhook deliveries with only JDK APIs. |
 | [spring-boot-published-http](spring-boot-published-http) | Serve Spring Boot application code directly from rstream streams. |
 | [spring-boot-webhook-receiver](spring-boot-webhook-receiver) | Verify webhook deliveries inside a Spring Boot controller. |
