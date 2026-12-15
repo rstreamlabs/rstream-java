@@ -95,6 +95,7 @@ final class ConfigResolver {
     return new ResolvedClientOptions(
         firstDefined(options.apiUrl(), env.apiUrl(), config.apiUrl(), DEFAULT_API_URL),
         config.controlPlaneHeaders(),
+        config.managedIdentity(),
         engine,
         options.heartbeat(),
         options.heartbeatInterval(),
@@ -106,7 +107,36 @@ final class ConfigResolver {
         tls,
         token,
         "tls",
-        options.zeroRtt());
+        options.zeroRtt(),
+        java.util.Objects.equals(projectEndpoint, config.projectEndpoint())
+            ? config.turnMetadata()
+            : Map.of());
+  }
+
+  static EngineTokenIssuer tokenIssuer(Map<String, String> environment) {
+    var id = environment.get("RSTREAM_CLIENT_ID");
+    var secret = environment.get("RSTREAM_CLIENT_SECRET");
+    if (id != null || secret != null) {
+      if (id == null || id.isBlank() || secret == null || secret.isBlank())
+        throw new ConfigurationException(
+            "Set both RSTREAM_CLIENT_ID and RSTREAM_CLIENT_SECRET.", "ERR_RSTREAM_AUTH_REQUIRED");
+      if (normalizeOptional(environment.get("RSTREAM_AUTHENTICATION_TOKEN")) != null
+          || normalizeOptional(environment.get("RSTREAM_MTLS_CERT_FILE")) != null
+          || normalizeOptional(environment.get("RSTREAM_MTLS_KEY_FILE")) != null)
+        throw new ConfigurationException("Use one backend identity.", "ERR_RSTREAM_AUTH_CONFLICT");
+      return new ApplicationCredentials(id, secret)::signToken;
+    }
+    var config = resolve(ClientOptions.defaults(), environment);
+    if (config.token() == null || hasClientCertificate(config.tls()))
+      throw new ConfigurationException(
+          "Token issuance requires an application key or a managed bearer.",
+          "ERR_RSTREAM_AUTH_REQUIRED");
+    if (!config.managedIdentity())
+      throw new ConfigurationException(
+          "Set RSTREAM_API_URL for the bearer authorized to delegate.",
+          "ERR_RSTREAM_API_URL_REQUIRED");
+    return new RstreamApiClient(config.apiUrl(), config.token(), config.controlPlaneHeaders())
+        ::createToken;
   }
 
   static String defaultConfigPath() {
@@ -123,13 +153,15 @@ final class ConfigResolver {
       return new ResolvedConfig(
           firstDefined(options.apiUrl(), env.apiUrl(), DEFAULT_API_URL),
           mergeControlPlaneHeaders(env.controlPlaneHeaders(), options.controlPlaneHeaders()),
+          normalizeApiUrl(firstDefined(options.apiUrl(), env.apiUrl())) != null,
           null,
           null,
           null,
           null,
           resolveMtls(env, null, null),
           null,
-          null);
+          null,
+          Map.of());
     }
     var path = normalizeOptional(firstDefined(options.configPath(), env.configPath()));
     var file = loadConfig(path == null ? defaultConfigPath() : path);
@@ -184,13 +216,16 @@ final class ConfigResolver {
             environment == null ? null : environment.headers(),
             env.controlPlaneHeaders(),
             options.controlPlaneHeaders()),
+        explicitApiUrl != null
+            || (contextApiUrl != null && env.token() == null && options.token() == null),
         context == null ? null : context.engine(),
         explicitEngine,
         context == null ? null : context.projectEndpoint(),
         context == null ? null : context.region(),
         tls,
         token,
-        tunnelTransport);
+        tunnelTransport,
+        context == null ? Map.of() : context.turnMetadata());
   }
 
   private static ConfigFile loadConfig(String path) {
@@ -231,6 +266,9 @@ final class ConfigResolver {
   }
 
   private static ContextConfig contextConfig(Map<String, Object> value) {
+    var turn = new java.util.LinkedHashMap<String, Object>();
+    for (String key : java.util.List.of("turnDomain", "turnRealm", "turnPort", "turnsPort"))
+      if (value.get(key) != null) turn.put(key, value.get(key));
     return new ContextConfig(
         string(value.get("name")),
         normalizeApiUrl(string(value.get("apiUrl"))),
@@ -238,7 +276,8 @@ final class ConfigResolver {
         normalizeOptional(string(value.get("engine"))),
         normalizeOptional(string(value.get("projectEndpoint"))),
         normalizeOptional(string(value.get("region"))),
-        transportConfig(value.get("transport")));
+        transportConfig(value.get("transport")),
+        Map.copyOf(turn));
   }
 
   private static EnvironmentConfig environmentConfig(Map<String, Object> value) {
@@ -669,7 +708,8 @@ final class ConfigResolver {
       String engine,
       String projectEndpoint,
       String region,
-      TransportConfig transport) {}
+      TransportConfig transport,
+      Map<String, Object> turnMetadata) {}
 
   private record EnvironmentConfig(
       String apiUrl, AuthConfig auth, Map<String, String> headers, TransportConfig transport) {}
@@ -690,11 +730,13 @@ final class ConfigResolver {
   private record ResolvedConfig(
       String apiUrl,
       Map<String, String> controlPlaneHeaders,
+      boolean managedIdentity,
       String contextEngine,
       String engine,
       String projectEndpoint,
       String region,
       TlsOptions tls,
       String token,
-      String tunnelTransport) {}
+      String tunnelTransport,
+      Map<String, Object> turnMetadata) {}
 }

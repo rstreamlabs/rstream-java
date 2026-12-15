@@ -25,6 +25,10 @@ public final class RstreamClient implements AutoCloseable {
   private final ScheduledExecutorService scheduler;
   private final Set<ControlChannel> controls = ConcurrentHashMap.newKeySet();
   private final Object lifecycleLock = new Object();
+  private EngineInventory inventory;
+  private EngineApiEndpoint apiEndpoint;
+  private TurnService turn;
+  private volatile com.fasterxml.jackson.databind.JsonNode lastProject;
   private volatile ResolvedClientOptions resolved;
   private volatile boolean closed;
 
@@ -42,6 +46,53 @@ public final class RstreamClient implements AutoCloseable {
 
   public static RstreamClient fromEnv(ClientOptions options) {
     return new RstreamClient(options);
+  }
+
+  /** Access lists and live inventory using this client's Engine identity. */
+  private EngineApiEndpoint engineApi() {
+    synchronized (lifecycleLock) {
+      ensureOpen();
+      var config = resolved();
+      if (apiEndpoint == null)
+        apiEndpoint =
+            new EngineApiEndpoint(
+                config,
+                () -> {
+                  if (config.tls() != null && config.tls().certFile() != null) {
+                    if (config.engine() != null) return config.engine();
+                    throw new ConfigurationException(
+                        "Configure the Engine address for certificate authentication.",
+                        "ERR_RSTREAM_ENGINE_REQUIRED");
+                  }
+                  return resolveEngine(config);
+                });
+      return apiEndpoint;
+    }
+  }
+
+  public EngineInventory inventory() {
+    synchronized (lifecycleLock) {
+      ensureOpen();
+      if (inventory == null) {
+        var config = resolved();
+        inventory = new EngineInventory(config, engineApi(), executor, scheduler);
+      }
+      return inventory;
+    }
+  }
+
+  public TurnCredentials createTurnCredentials() {
+    return createTurnCredentials(TurnOptions.builder().build());
+  }
+
+  public TurnCredentials createTurnCredentials(TurnOptions options) {
+    TurnService service;
+    synchronized (lifecycleLock) {
+      ensureOpen();
+      if (turn == null) turn = new TurnService(resolved(), scheduler, this::engineApi);
+      service = turn;
+    }
+    return service.create(options, lastProject);
   }
 
   public ControlChannel connect() {
@@ -175,13 +226,17 @@ public final class RstreamClient implements AutoCloseable {
   @Override
   public void close() {
     Set<ControlChannel> openControls;
+    EngineInventory openInventory;
     synchronized (lifecycleLock) {
       if (closed) return;
       closed = true;
       openControls = Set.copyOf(controls);
+      openInventory = inventory;
     }
     RuntimeException failure = null;
     try {
+      if (openInventory != null) openInventory.close();
+      if (turn != null) turn.close();
       for (var control : openControls) {
         try {
           control.close();
@@ -296,11 +351,22 @@ public final class RstreamClient implements AutoCloseable {
       throw new RstreamException(
           "Engine is required but not configured.", "ERR_RSTREAM_ENGINE_REQUIRED");
     }
-    return new RstreamApiClient(
-            resolvedOptions.apiUrl(),
-            resolvedOptions.token(),
-            resolvedOptions.controlPlaneHeaders())
-        .resolveEngine(resolvedOptions.projectEndpoint(), resolvedOptions.region());
+    if (resolvedOptions.tls() != null
+        && resolvedOptions.tls().certFile() != null
+        && resolvedOptions.token() == null) {
+      throw new ConfigurationException(
+          "Configure the Engine address directly for this mTLS identity.",
+          "ERR_RSTREAM_ENGINE_REQUIRED");
+    }
+    var project =
+        new RstreamApiClient(
+                resolvedOptions.apiUrl(),
+                resolvedOptions.token(),
+                resolvedOptions.controlPlaneHeaders())
+            .project(resolvedOptions.projectEndpoint());
+    var address = RstreamApiClient.engineFromProject(project, resolvedOptions.region());
+    lastProject = project;
+    return address;
   }
 
   private String resolveToken(ResolvedClientOptions resolvedOptions) {

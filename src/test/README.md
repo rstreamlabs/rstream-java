@@ -33,7 +33,7 @@ tests, real-engine e2e tests, and example compilation/runtime checks.
 Set `RSTREAM_JAVA_E2E=1` to run against a configured engine. The real-engine suite
 uses the normal SDK configuration path and validates private tunnel creation,
 dial by name and ID, zero-RTT modes, manual accept, direct HTTP handlers, local
-HTTP forwarding, async connect, concurrent dials, cleanup, and optional
+HTTP forwarding, async connect, concurrent dials, a filtered inventory watch from tunnel creation through removal, cleanup, and optional
 published tunnel reachability.
 
 Published HTTP reachability is enabled with `RSTREAM_JAVA_E2E_PUBLISHED=1`.

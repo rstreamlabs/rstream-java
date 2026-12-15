@@ -6,6 +6,7 @@ import java.util.Map;
 record ResolvedClientOptions(
     String apiUrl,
     Map<String, String> controlPlaneHeaders,
+    boolean managedIdentity,
     String engine,
     boolean heartbeat,
     Duration heartbeatInterval,
@@ -17,4 +18,5 @@ record ResolvedClientOptions(
     TlsOptions tls,
     String token,
     String tunnelTransport,
-    boolean zeroRtt) {}
+    boolean zeroRtt,
+    Map<String, Object> turnMetadata) {}
