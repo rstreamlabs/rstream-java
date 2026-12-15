@@ -466,7 +466,7 @@ final class EngineInventoryIT {
         });
     var cert = temp.resolve("server.crt").toString();
     var tls = TlsOptions.builder().certFile(cert).caFile(cert).keyFile(pem.toString()).build();
-    try (var client = new RstreamClient(options().tls(tls).build())) {
+    try (var client = new RstreamClient(options().noToken(true).tls(tls).build())) {
       assertThat(client.inventory().listClients()).isEmpty();
       assertThat(client.inventory().listClients()).isEmpty();
       assertThat(client.createTurnCredentials().username()).isEqualTo("issued");
