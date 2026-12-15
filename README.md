@@ -28,14 +28,14 @@ For an existing Maven application, add the published SDK from Maven Central:
 <dependency>
   <groupId>io.rstream</groupId>
   <artifactId>rstream</artifactId>
-  <version>0.6.1</version>
+  <version>0.7.0</version>
 </dependency>
 ```
 
 For Gradle Kotlin DSL:
 
 ```kotlin
-implementation("io.rstream:rstream:0.6.1")
+implementation("io.rstream:rstream:0.7.0")
 ```
 
 ## Serve HTTP through a tunnel
