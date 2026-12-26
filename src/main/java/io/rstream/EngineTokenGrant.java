@@ -65,7 +65,8 @@ public final class EngineTokenGrant {
           "datagram_guaranteed_delivery",
           "token_auth",
           "rstream_auth",
-          "challenge_mode");
+          "challenge_mode",
+          "guest_auth");
   private final String projectId;
   private final Map<String, Object> scopes;
   private final List<String> permissions;
@@ -81,7 +82,7 @@ public final class EngineTokenGrant {
     permissions = List.copyOf(rights);
     var tunnels = new LinkedHashMap<String, Object>();
     tunnels.put("list", builder.tunnels == null ? false : builder.tunnels);
-    if (builder.create) tunnels.put("create", true);
+    if (builder.create) tunnels.put("create", builder.guestRule == null ? true : builder.guestRule);
     if (builder.connect) tunnels.put("connect", true);
     scopes =
         Map.of(
@@ -119,6 +120,23 @@ public final class EngineTokenGrant {
     private final String projectId;
     private Object clients, tunnels;
     private boolean create, connect;
+    private Map<String, Object> guestRule;
+
+    public Builder createGuestTunnels(GuestAccess audience, boolean tokenAuth) {
+      return restricted(audience.method(), audience.bounds(), tokenAuth);
+    }
+
+    public Builder createPasswordTunnels(boolean tokenAuth) {
+      return restricted("password", Map.of("password", true), tokenAuth);
+    }
+
+    private Builder restricted(String method, Map<String, Object> bounds, boolean tokenAuth) {
+      create = true;
+      guestRule =
+          Map.of(
+              "guests", bounds, "filters", Map.of("guest_auth", method, "token_auth", tokenAuth));
+      return this;
+    }
 
     private Builder(String projectId) {
       this.projectId = projectId;
