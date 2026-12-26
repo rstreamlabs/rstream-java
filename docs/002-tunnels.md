@@ -36,8 +36,12 @@ var tunnel = control.createTunnel(CreateTunnelOptions.builder()
     .auth(TunnelAuth.builder().guest(access).build()).build());
 ```
 
-The two lists accept exact addresses and exact domains respectively.
-A match in either list is sufficient. Choose one method per tunnel.
+Pass exact addresses in the first list and exact domains in the second.
+A match in either list is sufficient. Use plain addresses without display
+names. Each address can contain up to 254 UTF-8 bytes, including up to
+64 bytes before `@`. The two lists accept up to 128 entries in total.
+
+Choose one method per tunnel.
 Alternatives are `googleWorkspace(domain)`, `githubOrg(login)`,
 `microsoftTenant(uuid)` and `password(secret)` on `GuestAccess`.
 Read a shared password from a secret store. Anyone who knows it can enter.

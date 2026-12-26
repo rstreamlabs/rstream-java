@@ -24,13 +24,16 @@ public final class GuestAccess {
     var d = List.copyOf(domains);
     if (a.size() + d.size() == 0 || a.size() + d.size() > 128) throw invalid();
     for (var address : a) {
-      var parts = address.split("@", -1);
-      if (parts.length != 2
-          || parts[0].isBlank()
-          || parts[0].length() > 64
-          || address.length() > 254
-          || address.chars().anyMatch(Character::isWhitespace)) throw invalid();
-      domain(parts[1]);
+      int at = address.indexOf('@');
+      if (at < 1 || at > 64 || address.getBytes(StandardCharsets.UTF_8).length > 254)
+        throw invalid();
+      String local = address.substring(0, at);
+      if (local.getBytes(StandardCharsets.UTF_8).length > 64
+          || local.startsWith(".")
+          || local.endsWith(".")
+          || local.contains("..")
+          || !local.codePoints().allMatch(GuestAccess::validLocalCharacter)) throw invalid();
+      domain(address.substring(at + 1));
     }
     d.forEach(GuestAccess::domain);
     return new GuestAccess(
@@ -67,6 +70,11 @@ public final class GuestAccess {
   public GuestAccess until(Instant end) {
     if (!Objects.requireNonNull(end).isAfter(Instant.now())) throw invalid();
     return new GuestAccess(method, policy.toBuilder().setUntil(end.toString()));
+  }
+
+  private static boolean validLocalCharacter(int c) {
+    if (c < 128) return Character.isLetterOrDigit(c) || ".!#$%&'*+-/=?^_~`{|}".indexOf(c) >= 0;
+    return !Character.isWhitespace(c) && Character.getType(c) != Character.SURROGATE;
   }
 
   private static void domain(String name) {
