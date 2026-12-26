@@ -36,6 +36,12 @@ Create an environment named `maven-central` in GitHub for the signing secrets.
 Create a separate `stable-release` environment for publishing credentials and
 require maintainer approval before promotion.
 
+To delegate manual promotion, set the optional repository variable
+`RELEASE_DISPATCH_ACTOR` to the verified GitHub App login. Dispatch
+`publish.yml` from `main` with the reviewed tag and use the same login
+for a rerun. Leave `CI_ALLOWED_ACTOR` unchanged. The `stable-release` environment
+still requires its own approval.
+
 In the Central Publisher Portal, verify ownership of the `io.rstream` namespace
 before the first release. Generate the publishing token at:
 
