@@ -35,6 +35,8 @@ rstream project use my-project-endpoint
 
 `RstreamClient.fromEnv()` reads that selected context. For Community Edition, select the [direct Engine context](https://rstream.io/docs/tunnels/self-hosted/deployment#agent-context). For a deployed service, use a [provisioned identity](001-configuration.md).
 
+For self-hosted deployments, [upgrade the Engine](https://rstream.io/docs/tunnels/self-hosted/operations#upgrades) before updating the SDK. If `EngineException.engineCode()` returns `2030` on connection, use the last working SDK until a compatible Engine is running.
+
 ## Create the application
 
 Create a directory with a `pom.xml` and a source folder:

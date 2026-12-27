@@ -22,6 +22,41 @@ to run the JDK handler or call code from a Spring Boot, Quarkus, Micronaut
 or Vert.x service. Use [local forwarding](tunnels/000-http-applications.md#keep-an-existing-http-server)
 to keep the framework's HTTP server.
 
+### Share a preview by email
+
+On an Engine that advertises email access, restrict a published HTTP tunnel
+to one recipient for an hour. Opening the address starts a code challenge.
+The recipient needs access to that mailbox and no rstream account.
+
+```java
+var access = GuestAccess.email(List.of("reviewer@example.org"), List.of())
+    .until(Instant.now().plusSeconds(3600));
+var tunnel = control.createTunnel(CreateTunnelOptions.builder()
+    .protocol(TunnelProtocol.HTTP).publish(true)
+    .auth(TunnelAuth.builder().guest(access).build()).build());
+```
+
+Pass exact addresses in the first list and exact domains in the second.
+A match in either list is sufficient. Use plain addresses without display
+names. Each address can contain up to 254 UTF-8 bytes, including up to
+64 bytes before `@`. The two lists accept up to 128 entries in total.
+
+Choose one method per tunnel.
+Alternatives are `googleWorkspace(domain)`, `githubOrg(login)`,
+`microsoftTenant(uuid)` and `password(secret)` on `GuestAccess`.
+Read a shared password from a secret store. Anyone who knows it can enter.
+
+A challenge can precede guest access. Enabling token auth opens a second
+path for authorized clients. An invalid token fails without a guest retry.
+rstream auth, mTLS and TLS passthrough are incompatible with guests.
+Creation fails if the Engine does not advertise or confirm the method.
+Inventory exposes only `guestAuth()`.
+
+For delegated creation, use `createGuestTunnels(access, false)` on the
+`EngineTokenGrant` builder. The boolean selects whether token auth must
+also be enabled. For password policies use `createPasswordTunnels(false)`
+so the credential never enters token claims.
+
 ## Create a published TCP tunnel
 
 [Publish a TCP service](tunnels/001-private-and-tcp.md#publish-a-tcp-service)

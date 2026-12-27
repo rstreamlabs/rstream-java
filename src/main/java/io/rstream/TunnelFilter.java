@@ -16,7 +16,35 @@ public record TunnelFilter(
     String hostname,
     Boolean publish,
     String httpVersion,
-    Map<String, String> labels) {
+    Map<String, String> labels,
+    String guestAuth) {
+  public TunnelFilter(
+      String id,
+      InventoryStatus status,
+      String userId,
+      String name,
+      String type,
+      String clientId,
+      String protocol,
+      String hostname,
+      Boolean publish,
+      String httpVersion,
+      Map<String, String> labels) {
+    this(
+        id,
+        status,
+        userId,
+        name,
+        type,
+        clientId,
+        protocol,
+        hostname,
+        publish,
+        httpVersion,
+        labels,
+        null);
+  }
+
   public TunnelFilter {
     labels = labels == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(labels));
   }
@@ -42,6 +70,13 @@ public record TunnelFilter(
     private String clientId;
     private String protocol;
     private String hostname;
+    private String guestAuth;
+
+    public Builder guestAuth(String method) {
+      guestAuth = method;
+      return this;
+    }
+
     private Boolean publish;
     private String httpVersion;
     private Map<String, String> labels;
@@ -113,7 +148,8 @@ public record TunnelFilter(
           hostname,
           publish,
           httpVersion,
-          labels);
+          labels,
+          guestAuth);
     }
   }
 }

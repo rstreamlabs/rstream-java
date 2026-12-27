@@ -34,6 +34,57 @@ final class RuntimeFakeEngineIT {
   @TempDir Path temp;
 
   @Test
+  void guestInputsArePrivateAndNegotiatedBeforeOpening() throws Exception {
+    try (var engine = FakeEngine.start(temp);
+        var client = client(engine);
+        var control = client.connect()) {
+      var guest = GuestAccess.email(List.of("a@example.org"), List.of("review.example.org"));
+      assertThat(guest.toString()).doesNotContain("example.org");
+      var options = CreateTunnelOptions.builder().protocol(TunnelProtocol.HTTP).publish(true);
+      assertThatThrownBy(
+              () ->
+                  control.createTunnel(
+                      options
+                          .auth(TunnelAuth.builder().guest(GuestAccess.githubOrg("review")).build())
+                          .build()))
+          .isInstanceOf(UnsupportedFeatureException.class);
+      assertThatThrownBy(
+              () ->
+                  control.createTunnel(
+                      options
+                          .auth(TunnelAuth.builder().guest(guest).rstream(true).build())
+                          .build()))
+          .isInstanceOf(IllegalArgumentException.class);
+      assertThat(engine.openTunnelRequests).isEmpty();
+      var tunnel =
+          control.createTunnel(
+              options.auth(TunnelAuth.builder().guest(guest).challenge(true).build()).build());
+      var request = engine.openTunnelRequests.poll(2, TimeUnit.SECONDS);
+      assertThat(request.getGuest().getEmailsList()).containsExactly("a@example.org");
+      assertThat(request.getTunnelProperties().hasGuestAuth()).isFalse();
+      assertThat(tunnel.properties().guestAuth()).isEqualTo("email");
+      assertThat(tunnel.properties().toString()).doesNotContain("example.org");
+      control.closeTunnel(tunnel.id());
+    }
+  }
+
+  @Test
+  void guestDelegationNeverContainsPasswordMaterial() {
+    var grant = EngineTokenGrant.forProject("project");
+    var secret = GuestAccess.password(java.util.UUID.randomUUID().toString());
+    assertThatThrownBy(() -> grant.createGuestTunnels(secret, false))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThat(grant.createPasswordTunnels(false).build().claims().toString())
+        .contains("guests={password=true}", "guest_auth=password", "token_auth=false");
+    assertThatThrownBy(() -> GuestAccess.email(List.of(), List.of()))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> GuestAccess.googleWorkspace("*.example.org"))
+        .isInstanceOf(IllegalArgumentException.class);
+    assertThatThrownBy(() -> GuestAccess.githubOrg("team").until(java.time.Instant.EPOCH))
+        .isInstanceOf(IllegalArgumentException.class);
+  }
+
+  @Test
   void createTunnelSendsNormalizedPropertiesAndCloses() throws Exception {
     try (var engine = FakeEngine.start(temp);
         var client = client(engine)) {
@@ -1264,6 +1315,7 @@ final class RuntimeFakeEngineIT {
               .setClientId("cli_1")
               .setServerDetails(
                   Rstream.ServerDetails.newBuilder()
+                      .addGuestMethods("email")
                       .setAgent(StringValue.newBuilder().setValue("fake-engine")));
       if (liveness != null) ok.setLiveness(liveness);
       writeControl(
@@ -1343,6 +1395,8 @@ final class RuntimeFakeEngineIT {
                 .setHostname(StringValue.newBuilder().setValue("web.example.test"))
                 .setPort(com.google.protobuf.UInt32Value.newBuilder().setValue(443)));
       }
+      if (request.hasGuest() && request.getGuest().getEmailsCount() > 0)
+        builder.getTunnelPropertiesBuilder().setGuestAuth(StringValue.of("email"));
       writeControl(Rstream.Message.newBuilder().setOpenTunnelRsp(builder).build());
     }
 

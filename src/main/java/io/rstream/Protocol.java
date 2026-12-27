@@ -48,6 +48,15 @@ final class Protocol {
         .build();
   }
 
+  static Rstream.Message openTunnelRequest(
+      String requestId, TunnelProperties properties, GuestAccess guest) {
+    var message = openTunnelRequest(requestId, properties);
+    if (guest == null) return message;
+    return message.toBuilder()
+        .setOpenTunnelReq(message.getOpenTunnelReq().toBuilder().setGuest(guest.wire()))
+        .build();
+  }
+
   static Rstream.Message closeTunnelRequest(String tunnelId) {
     return Rstream.Message.newBuilder()
         .setCloseTunnelReq(Rstream.CloseTunnelReq.newBuilder().setTunnelId(tunnelId))
@@ -201,7 +210,8 @@ final class Protocol {
             properties.hasDatagramGuaranteedDelivery(), properties.getDatagramGuaranteedDelivery()),
         wrapperBool(
             properties.hasAllowCrossRegionRouting(), properties.getAllowCrossRegionRouting()),
-        properties.hasHttpCors() ? httpCorsFromPb(properties.getHttpCors()) : null);
+        properties.hasHttpCors() ? httpCorsFromPb(properties.getHttpCors()) : null,
+        wrapperString(properties.hasGuestAuth(), properties.getGuestAuth()));
   }
 
   private static HttpCors httpCorsFromPb(Rstream.HttpCors config) {
@@ -223,7 +233,8 @@ final class Protocol {
         wrapperString(details.hasPlan(), details.getPlan()),
         wrapperString(details.hasProvider(), details.getProvider()),
         wrapperString(details.hasRegion(), details.getRegion()),
-        wrapperString(details.hasUpdate(), details.getUpdate()));
+        wrapperString(details.hasUpdate(), details.getUpdate()),
+        details.getGuestMethodsList());
   }
 
   static EngineException engineErrorFromPb(Rstream.Error error) {

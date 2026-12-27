@@ -102,6 +102,23 @@ public final class ControlChannel implements AutoCloseable {
 
   public BytestreamTunnel createBytestreamTunnel(CreateTunnelOptions options) {
     var properties = normalizeBytestreamOptions(options);
+    var guest = options.auth() == null ? null : options.auth().guest();
+    if (guest != null) {
+      if (properties.protocol() != TunnelProtocol.HTTP
+          || Boolean.FALSE.equals(properties.publish())
+          || Boolean.TRUE.equals(properties.rstreamAuth())
+          || Boolean.TRUE.equals(options.auth().rstream())
+          || Boolean.TRUE.equals(properties.mtlsAuth())
+          || properties.tlsMode() == TlsMode.PASSTHROUGH
+          || options.tokenAuth() != null
+              && options.auth().token() != null
+              && !options.tokenAuth().equals(options.auth().token()))
+        throw new IllegalArgumentException(
+            "Guest access requires published HTTP and compatible authentication.");
+      if (serverDetails == null || !serverDetails.guestMethods().contains(guest.method()))
+        throw new UnsupportedFeatureException(
+            "The Engine does not advertise this guest method.", "ERR_RSTREAM_UNSUPPORTED_TUNNEL");
+    }
     var requestId = UUID.randomUUID().toString();
     var pending = new CompletableFuture<BytestreamTunnel>();
     synchronized (closeLock) {
@@ -116,13 +133,18 @@ public final class ControlChannel implements AutoCloseable {
             () -> pendingTunnels.remove(requestId),
             "Timed out waiting for the engine tunnel creation response.");
     try {
-      write(Protocol.openTunnelRequest(requestId, properties));
+      write(Protocol.openTunnelRequest(requestId, properties, guest));
     } catch (RuntimeException error) {
       timeout.cancel(false);
       pendingTunnels.remove(requestId);
       throw error;
     }
-    return RstreamClient.await(pending);
+    var tunnel = RstreamClient.await(pending);
+    if (guest != null && !guest.method().equals(tunnel.properties().guestAuth())) {
+      tunnel.close();
+      throw new ProtocolException("Guest access was not confirmed.", "ERR_RSTREAM_PROTOCOL");
+    }
+    return tunnel;
   }
 
   public void closeTunnel(String tunnelId) {
