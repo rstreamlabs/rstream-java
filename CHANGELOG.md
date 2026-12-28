@@ -2,24 +2,24 @@
 
 ## [0.8.0](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.7.0...rstream-v0.8.0) (2026-12-28)
 
+### Upgrade a self-hosted Engine first
 
-### Features
+This SDK uses protocol 1.4.8. Upgrade your Engine before updating the SDK,
+including for private tunnels. If the connection fails with error `2030`,
+keep the previous SDK until your Engine supports the new protocol.
 
-* **tunnels:** negotiate guest access for published HTTP ([3a742cd](https://github.com/rstreamlabs/rstream-java/commit/3a742cda1e0cd95ac687e1cefde0df065891c270))
-* **tunnels:** negotiate guest access for published HTTP ([b44b82f](https://github.com/rstreamlabs/rstream-java/commit/b44b82fc27c5f82e935bd2785fa138cdc31d56d4))
+### Share a published HTTP tunnel
 
+* Use `GuestAccess` to invite reviewers without a rstream account. Your Pro
+  or Enterprise project must be in the guest access pilot and the Engine
+  must support the requested method. See [Share a preview by email](https://github.com/rstreamlabs/rstream-java/blob/rstream-v0.8.0/docs/002-tunnels.md#share-a-preview-by-email).
+* The SDK checks guest addresses and UTF-8 byte limits before publication.
+  It stops if the Engine does not confirm the requested method.
 
-### Bug Fixes
+### Recover an inventory watch
 
-* **inventory:** reconnect when Engine closes during TLS negotiation ([76a751b](https://github.com/rstreamlabs/rstream-java/commit/76a751bd2c47f596124626cbfeb40f75b8495ab6))
-* **tunnels:** validate guest addresses and UTF-8 byte limits before publication ([6322fe2](https://github.com/rstreamlabs/rstream-java/commit/6322fe2f273c5351b90182d6293cce19bc3e3f26))
-
-
-### Documentation
-
-* explain when to upgrade the self-hosted Engine before the SDK ([c8e1f0d](https://github.com/rstreamlabs/rstream-java/commit/c8e1f0dfd9639bd725a0c489381dbd18d02e6c44))
-* show the SDK introduction on the GitHub repository page ([ab6a3ae](https://github.com/rstreamlabs/rstream-java/commit/ab6a3aea39772451c24f9f7146dd27b24c1ee1cf))
-* use the same Maven Central version in both Java introductions ([01e7676](https://github.com/rstreamlabs/rstream-java/commit/01e7676a03e81e0928af7daff06540b198f99996))
+An inventory watch now retries if the Engine closes the connection during
+TLS negotiation while the client is reconnecting.
 
 ## [0.7.0](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.6.1...rstream-v0.7.0) (2026-12-12)
 

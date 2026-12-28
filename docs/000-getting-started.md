@@ -64,7 +64,7 @@ Save this as `pom.xml`:
     <dependency>
       <groupId>io.rstream</groupId>
       <artifactId>rstream</artifactId>
-      <version>0.7.0</version>
+      <version>0.8.0</version>
     </dependency>
   </dependencies>
   <build>
