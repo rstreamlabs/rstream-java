@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.8.0](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.7.0...rstream-v0.8.0) (2026-12-28)
+
+### Upgrade a self-hosted Engine first
+
+This SDK uses protocol 1.4.8. Upgrade your Engine before updating the SDK,
+including for private tunnels. If the connection fails with error `2030`,
+keep the previous SDK until your Engine supports the new protocol.
+
+### Share a published HTTP tunnel
+
+* Use `GuestAccess` to invite reviewers without a rstream account. Your Pro
+  or Enterprise project must be in the guest access pilot and the Engine
+  must support the requested method. See [Share a preview by email](https://github.com/rstreamlabs/rstream-java/blob/rstream-v0.8.0/docs/002-tunnels.md#share-a-preview-by-email).
+* The SDK checks guest addresses and UTF-8 byte limits before publication.
+  It stops if the Engine does not confirm the requested method.
+
+### Recover an inventory watch
+
+An inventory watch now retries if the Engine closes the connection during
+TLS negotiation while the client is reconnecting.
+
 ## [0.7.0](https://github.com/rstreamlabs/rstream-java/compare/rstream-v0.6.1...rstream-v0.7.0) (2026-12-12)
 
 
