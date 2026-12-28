@@ -95,7 +95,9 @@ try (var watch = client.inventory().watch(
 
 The listener receives complete lists in order on an SDK worker. It receives
 the last known rows marked stale on a disconnect and a new snapshot on
-reconnection. Use `InventoryFilter.clients(ClientFilter.online())` for clients,
+reconnection. If the Engine closes the connection during a reconnect attempt,
+the watch tries again. Certificate verification failures end the watch.
+Use `InventoryFilter.clients(ClientFilter.online())` for clients,
 or `new InventoryFilter(ClientFilter.online(), TunnelFilter.online())` for both.
 `watchEvents` exposes individual inventory events for a single connection.
 Closing the subscription cancels its reads and reconnect delays.

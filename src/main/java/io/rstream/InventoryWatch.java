@@ -1,5 +1,6 @@
 package io.rstream;
 
+import java.io.EOFException;
 import java.io.IOException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -38,6 +39,7 @@ public final class InventoryWatch implements AutoCloseable {
 
   void run(Connection connection, Runnable disconnected) {
     long delay = 250;
+    boolean reconnecting = false;
     try {
       while (stopped.getCount() != 0) {
         long start = System.nanoTime();
@@ -50,7 +52,10 @@ public final class InventoryWatch implements AutoCloseable {
           if (disconnected == null) break;
         } catch (EngineHttpException error) {
           if (disconnected == null || !retryable(error.statusCode())) throw error;
-        } catch (SSLHandshakeException | SSLPeerUnverifiedException | SSLProtocolException error) {
+        } catch (SSLHandshakeException error) {
+          // A restarting Engine can close the socket before the TLS handshake completes.
+          if (!reconnecting || !(error.getCause() instanceof EOFException)) throw error;
+        } catch (SSLPeerUnverifiedException | SSLProtocolException error) {
           throw error;
         } catch (IOException error) {
           if (disconnected == null) throw error;
@@ -61,6 +66,7 @@ public final class InventoryWatch implements AutoCloseable {
         }
         if (stopped.getCount() == 0) break;
         disconnected.run();
+        reconnecting = true;
         if (System.nanoTime() - start >= TimeUnit.SECONDS.toNanos(30)) delay = 250;
         long jitter = ThreadLocalRandom.current().nextLong(delay / 2 + 1);
         if (stopped.await(delay / 2 + jitter, TimeUnit.MILLISECONDS)) break;
